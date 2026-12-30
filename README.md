@@ -3,26 +3,28 @@
 Turns a song into parts you can practise: notes for the morin khuur (horse head fiddle), tab for guitar and bass, notes
 for vocals, and a simple drum part. Made for songs, like The HU's, that have no published notes.
 
+**Open it: https://temka921.github.io/khuur-parts/**
+
 - **Mixer:** hear one instrument alone, or mute it and play along with the band.
 - **Practice:** slow a song down without changing its pitch, loop bars, follow the moving marker.
 - **Fix:** click a wrong note and correct it. Correct the tempo or where a bar starts.
 - **Print:** one part at a time, on paper or as a PDF.
 
-## Start
+## Two ways to use it
 
-You need Windows, [Node.js](https://nodejs.org) 22 or newer, [ffmpeg](https://ffmpeg.org) and about 1 GB of free disk space.
-No graphics card needed. 8 GB of memory works, but close other big programs while a song is being processed.
+**In your browser**, at the link above. Nothing to install. Choose a song file and keep the page open while it works. Your
+own device does everything, so the song is never uploaded, and finished songs stay in that browser. A web page cannot
+download from YouTube, so this version needs a file. Use a computer: phones may not have enough memory.
+
+**On a Windows PC**, which is about twice as fast and also takes YouTube links. You need [Node.js](https://nodejs.org) 22 or
+newer, [ffmpeg](https://ffmpeg.org) and about 1 GB of free disk space. No graphics card needed.
 
 1. Download this repository (Code, then Download ZIP) and unpack it.
 2. Double-click `start.bat`. The first start installs what is missing and takes a few minutes.
 3. The app opens in your browser. Paste a YouTube link, or choose an audio file.
 
-A new song takes one and a half to two times its playing time on an older laptop, then stays in the list. Close the app's
-window to stop it.
-
-The app runs on your own computer and only that computer can open it. It is not built to be put on the internet: it has no
-accounts, and it would hand out other people's music. YouTube's terms restrict downloading, so use it for your own
-practice, with music you may use.
+Close the app's window to stop it. Only your own PC can open this version. YouTube's terms restrict downloading, so use it
+for your own practice, with music you may use.
 
 Keys: arrows up/down change the pitch, Shift + left/right the length, Delete removes, Ctrl+Z undoes, Space plays.
 
@@ -50,7 +52,11 @@ also does not recognise the sampled guitar in this test, though it does pick out
 
 ## For developers
 
-- `app/` fetches, separates and finds notes, in seconds. `web/` turns them into bars, frets and pages.
+- `web/` is the page: bars, frets, notation, mixer, printing. It talks to one of two backends with the same functions:
+  `backend-server.js` (the Windows app) or `backend.js` with `worker.js` (everything in the browser).
+- `app/` is the Windows app. `listen.py`, `transcribe.py` and `rhythm.py` find the notes, and the web page runs the same
+  three files through [Pyodide](https://pyodide.org).
+- To try the web version locally: `python -m http.server` in this folder, then open http://localhost:8000.
 - Tests: `python -m pytest tests` (with the Python above) and `node --test tests/web.test.mjs`.
 - `python -m tests.measure` produces the table above.
 

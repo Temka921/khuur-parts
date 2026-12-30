@@ -10,11 +10,11 @@ import soundfile as sf
 from demucs_onnx.inference import MODEL_REGISTRY, N_SAMPLES as WINDOW, _make_transition_window, download_single_model
 import onnxruntime as ort
 
-CHANNELS = ("khuur", "guitar", "bass", "drums", "vocals")
+from .listen import CHANNELS, HEADROOM
+
 # The model does not know the khuur. It puts most of a bowed string into "piano" and the rest into "other"
 # (measured with tests/measure.py), so the khuur channel is both together.
 _STEMS = (("other", "piano"), ("guitar",), ("bass",), ("drums",), ("vocals",))
-HEADROOM = 0.7  # separated parts can be louder than the song they came from
 RATE = 44100
 
 

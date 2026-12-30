@@ -1,3 +1,4 @@
+import * as backend from './backend.js';
 import { CHANNELS, Player } from './player.js';
 import { PARTS, noteName, writePart } from './tex.js';
 import { TUNINGS } from './tab.js';
@@ -21,20 +22,16 @@ let current = -1;
 
 const clock = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 
-async function call(path, options = {}) {
-  const reply = await fetch('/api/songs' + path, options);
-  if (!reply.ok) throw new Error((await reply.json().catch(() => ({}))).error ?? 'The app did not answer. Is its window still open?');
-  return reply.status === 204 ? null : reply.json();
-}
+const fonts = new URL('vendor/alphatab/font/', location.href).href;
 
 // ---- songs ----
 
 async function refresh() {
   clearTimeout(polling);
   try {
-    songs = await call('');
-  } catch {
-    $('add-error').textContent = 'The app is not running. Start it again, then reload this page.';
+    songs = await backend.list();
+  } catch (error) {
+    $('add-error').textContent = error.message;
     return;
   }
   drawSongs();
@@ -59,18 +56,31 @@ function drawSongs() {
     button.setAttribute('aria-current', String(s.id === song?.id));
     button.onclick = async () => {
       if (s.status === 'ready') return open(s.id);
-      await call(`/${s.id}/retry`, { method: 'POST' });
+      await backend.retry(s.id);
       refresh();
     };
     item.append(button);
+    if (backend.remove && !button.disabled) {
+      const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'remove', textContent: 'Remove' });
+      remove.setAttribute('aria-label', 'Remove ' + s.title);
+      remove.onclick = async () => {
+        if (!confirm(`Remove "${s.title}" and your fixes to it from this device?`)) return;
+        await backend.remove(s.id);
+        if (s.id !== song?.id) return refresh();
+        unsaved = false;
+        location.hash = '';
+        location.reload();
+      };
+      item.append(remove);
+    }
     return item;
   }));
 }
 
-async function add(options) {
+async function add(adding) {
   $('add-error').textContent = '';
   try {
-    const added = await call('', { method: 'POST', ...options });
+    const added = await adding;
     $('add').reset();
     if (added.status === 'ready') open(added.id);
     refresh();
@@ -81,13 +91,11 @@ async function add(options) {
 
 $('add').onsubmit = event => {
   event.preventDefault();
-  add({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ link: $('link').value }) });
+  add(backend.addLink($('link').value));
 };
 $('file').onchange = () => {
   if (!$('file').files.length) return;
-  const body = new FormData();
-  body.append('file', $('file').files[0]);
-  add({ body });
+  add(backend.addFile($('file').files[0]));
 };
 
 async function open(id) {
@@ -96,12 +104,12 @@ async function open(id) {
   await save();
   if (unsaved) return; // stay here: the message beside the title says why
   song = next;
-  data = await call(`/${id}/notes`);
+  data = await backend.notes(id);
   history = [];
   picked = null;
   history_changed();
   location.hash = id;
-  player.load(`/api/songs/${id}/audio`);
+  player.load(await backend.audio(id));
   $('empty').hidden = true;
   $('practice').hidden = false;
   $('title').textContent = song.title;
@@ -124,7 +132,7 @@ async function open(id) {
 // ---- the written part ----
 
 const score = new alphaTab.AlphaTabApi($('score'), {
-  core: { fontDirectory: '/vendor/alphatab/font/', includeNoteBounds: true },
+  core: { fontDirectory: fonts, includeNoteBounds: true },
   display: { scale: 0.9, resources: { barNumberColor: '#2b7ba3', mainGlyphColor: '#10181d', secondaryGlyphColor: '#5b6a73' } },
   notation: { elements: { scoreTitle: false, scoreSubTitle: false, trackNames: false, effectTempo: false } },
   player: { playerMode: alphaTab.PlayerMode.Disabled },
@@ -277,7 +285,7 @@ async function save() {
   if (!unsaved) return;
   unsaved = false;
   try {
-    await call(`/${song.id}/notes`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+    await backend.saveNotes(song.id, data);
     if (!unsaved) $('saved').textContent = 'Saved';
   } catch (error) {
     unsaved = true;
@@ -312,7 +320,7 @@ $('print').onclick = () => {
   $('paper').replaceChildren(host);
   $('print').disabled = true;
   const paper = new alphaTab.AlphaTabApi(host, {
-    core: { fontDirectory: '/vendor/alphatab/font/', enableLazyLoading: false },
+    core: { fontDirectory: fonts, enableLazyLoading: false },
     display: { scale: 0.8 },
     notation: { elements: { trackNames: false } },
     player: { playerMode: alphaTab.PlayerMode.Disabled },
@@ -435,4 +443,6 @@ addEventListener('keydown', event => {
 });
 
 addEventListener('hashchange', () => open(location.hash.slice(1)));
+for (const part of document.querySelectorAll('[data-for]')) part.hidden = part.dataset.for !== (backend.links ? 'desktop' : 'web');
+await backend.start();
 refresh();

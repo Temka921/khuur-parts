@@ -1,10 +1,14 @@
 import numpy as np
 import pytest
 
-from app import rhythm, transcribe
+from app import hear, rhythm, transcribe
 from tests import make_song as song
 
 RATE = song.RATE
+
+
+def heard(audio, rate):
+    return hear.answer(transcribe.posteriors(audio, rate))
 
 
 @pytest.fixture(scope="module")
@@ -13,18 +17,18 @@ def tracks():
 
 
 def test_khuur_melody(tracks):
-    found = transcribe.melody(transcribe.posteriors(tracks["khuur"], RATE), 46, 89)
+    found = transcribe.melody(heard(tracks["khuur"], RATE), 46, 89)
     assert song.score(found, song.notes(song.KHUUR)) > .9
     assert all(a["end"] <= b["start"] + .02 for a, b in zip(found, found[1:]))
 
 
 def test_bass_line(tracks):
-    found = transcribe.melody(transcribe.posteriors(tracks["bass"], RATE), 23, 60)
+    found = transcribe.melody(heard(tracks["bass"], RATE), 23, 60)
     assert song.score(found, song.notes(song.BASS)) > .9
 
 
 def test_guitar_chords(tracks):
-    found = transcribe.chords(transcribe.posteriors(tracks["guitar"], RATE), 35, 88)
+    found = transcribe.chords(heard(tracks["guitar"], RATE), 35, 88)
     assert song.score(found, song.notes(song.GUITAR)) > .7
 
 
@@ -56,13 +60,13 @@ def test_steady_stretches_are_evened_out_and_free_ones_kept():
 def test_times_do_not_drift():
     t = np.arange(RATE * 60) / RATE
     late = np.where((t > 57) & (t < 58), np.sin(2 * np.pi * 440 * t), 0) * .4
-    found = transcribe.melody(transcribe.posteriors(late, RATE), 46, 89)
+    found = transcribe.melody(heard(late, RATE), 46, 89)
     assert [n["pitch"] for n in found] == [69] and abs(found[0]["start"] - 57) < .05
 
 
 def test_silence_has_no_notes():
     silence = np.zeros(RATE * 5, np.float32)
-    post = transcribe.posteriors(silence, RATE)
+    post = heard(silence, RATE)
     assert transcribe.melody(post, 46, 89) == [] and transcribe.chords(post, 35, 88) == []
     assert transcribe.drum_hits(silence, RATE) == []
     assert len(rhythm.find_beats(silence, silence, silence, RATE)["beats"]) > 8

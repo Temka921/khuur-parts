@@ -12,7 +12,8 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_from_directory
 
 from . import fetch
-from .pipeline import PARTS, Library, write_json
+from .listen import PARTS
+from .pipeline import Library, write_json
 
 HOME = Path(__file__).parent.parent
 PORT = 8765
@@ -115,6 +116,10 @@ def create_app(songs: Path) -> Flask:
     @app.get("/api/songs/<song_id>/audio")
     def audio(song_id):
         return send_from_directory(folder(song_id), "mixer.flac", conditional=True, mimetype="audio/flac")
+
+    @app.get("/backend.js")
+    def backend():
+        return send_from_directory(HOME / "web", "backend-server.js", max_age=0)
 
     @app.get("/")
     @app.get("/<path:name>")

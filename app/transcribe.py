@@ -3,13 +3,10 @@
 A note is {"start", "end", "pitch"}: seconds, seconds, MIDI number.
 """
 from dataclasses import dataclass
-from functools import lru_cache
-from pathlib import Path
 
 import numpy as np
-import onnxruntime as ort
 import soxr
-from scipy.signal import butter, find_peaks, sosfiltfilt, stft
+from scipy.signal import butter, find_peaks, sosfiltfilt
 
 RATE = 22050
 HOP = 256
@@ -29,33 +26,21 @@ class Posteriors:
     onset: np.ndarray
 
 
-@lru_cache(1)
-def _session():
-    path = Path(__file__).parent / "models" / "basic_pitch.onnx"
-    return ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
-
-
-def posteriors(audio: np.ndarray, rate: int) -> Posteriors:
+def posteriors(audio: np.ndarray, rate: int):
+    """A generator: yields windows for the note model, is sent its (note, onset) answers, returns Posteriors."""
     audio = soxr.resample(audio.astype(np.float32), rate, RATE)
     stride = WINDOW - 2 * EDGE * HOP
     padded = np.concatenate([np.zeros(EDGE * HOP, np.float32), audio, np.zeros(WINDOW, np.float32)])
-    session, name = _session(), _session().get_inputs()[0].name
     times, notes, onsets = [], [], []
     for start in range(0, len(audio), stride):
-        out = session.run(None, {name: padded[start:start + WINDOW][None, :, None]})
-        note, onset = _note_and_onset(out)
-        keep = slice(EDGE, len(note) - EDGE)
-        notes.append(note[keep])
-        onsets.append(onset[keep])
+        note, onset = yield padded[start:start + WINDOW][None, :, None]
+        keep = slice(EDGE, note.shape[1] - EDGE)
+        notes.append(note[0, keep])
+        onsets.append(onset[0, keep])
         times.append((start + np.arange(len(notes[-1])) * HOP) / RATE)
     times = np.concatenate(times)
     inside = times < len(audio) / RATE
     return Posteriors(times[inside], np.concatenate(notes)[inside], np.concatenate(onsets)[inside])
-
-
-def _note_and_onset(outputs):
-    order = {o.name: i for i, o in enumerate(_session().get_outputs())}
-    return (outputs[order["StatefulPartitionedCall:1"]][0], outputs[order["StatefulPartitionedCall:2"]][0])
 
 
 def melody(post: Posteriors, low: int, high: int, quiet: float = 0.25, change: float = 1.2) -> list[dict]:
@@ -120,17 +105,27 @@ def _note(post, a, b, pitch):
 
 
 def band_attacks(audio: np.ndarray, rate: int, bands) -> tuple[np.ndarray, np.ndarray]:
-    """How sharply the sound gets louder over time, for each (low, high) band in Hz."""
+    """How sharply the sound gets louder over time, for each (low, high) band in Hz. 200 values a second."""
     hop = rate // 200
-    rows = []
-    for low, high in bands:
-        size = 3072 if low < 100 else 1024  # must span several cycles, or every cycle looks like an attack
-        lag = 6 if low < 100 else 2
-        freqs, times, spec = stft(audio, rate, nperseg=size, noverlap=size - hop, boundary="zeros", padded=True)
-        level = np.log1p(200 * np.abs(spec[(freqs >= low) & (freqs < high)]).astype(np.float32)).mean(axis=0)
-        rise = np.maximum(0, level[lag:] - level[:-lag])
-        rows.append(np.r_[np.zeros(lag // 2), rise, np.zeros(lag)][:len(audio) // hop])
-    return np.arange(len(rows[0])) * hop / rate, np.stack(rows)
+    count = len(audio) // hop
+    rows = np.zeros((len(bands), count), np.float32)
+    for size, lag in ((3072, 6), (1024, 2)):  # a window must span several cycles, or every cycle looks like an attack
+        mine = [i for i, (low, _) in enumerate(bands) if (low < 100) == (size == 3072)]
+        if not mine or not count:
+            continue
+        freqs = np.fft.rfftfreq(size, 1 / rate)
+        inside = [(freqs >= bands[i][0]) & (freqs < bands[i][1]) for i in mine]
+        window = np.hanning(size + 1)[:-1].astype(np.float32)
+        padded = np.pad(audio.astype(np.float32), size // 2)
+        level = np.zeros((len(mine), count), np.float32)
+        for start in range(0, count, 2000):  # ten seconds at a time keeps memory small
+            frames = np.lib.stride_tricks.as_strided(  # one row per window, each a hop after the last
+                padded[start * hop:], (min(2000, count - start), size), (hop * padded.itemsize, padded.itemsize))
+            piece = np.log1p(200 / window.sum() * np.abs(np.fft.rfft(frames * window)))
+            for row, keep in enumerate(inside):
+                level[row, start:start + len(piece)] = piece[:, keep].mean(axis=1)
+        rows[mine, lag // 2:count - lag + lag // 2] = np.maximum(0, level[:, lag:] - level[:, :-lag])
+    return np.arange(count) * hop / rate, rows
 
 
 def _thump(audio, rate, times):

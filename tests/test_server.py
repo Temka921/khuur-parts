@@ -7,7 +7,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from app import fetch, pipeline, separate, server
+from app import fetch, listen, pipeline, separate, server
 from tests import make_song as song
 
 ID = "jM8dCGIm6yc"
@@ -80,15 +80,15 @@ def test_notes_heard_only_as_leakage_are_dropped():
     song_sound = .3 * np.sin(2 * np.pi * 110 * t)
     own = np.where(t < 2, .1, .004) * np.sin(2 * np.pi * 440 * t)
     notes = [{"start": s, "end": s + .5, "pitch": 69} for s in (0, 1, 2.5, 3.2)]
-    assert [n["start"] for n in pipeline.audible(notes, own, song_sound, 44100)] == [0, 1]
-    assert [n["start"] for n in pipeline.audible(notes, own, own, 44100)] == [0, 1, 2.5, 3.2]  # quiet solo stays
+    assert [n["start"] for n in listen.audible(notes, own, song_sound, 44100)] == [0, 1]
+    assert [n["start"] for n in listen.audible(notes, own, own, 44100)] == [0, 1, 2.5, 3.2]  # quiet solo stays
 
 
 def test_a_melody_is_one_line():
     grid = {"beats": [0, 1, 2, 3], "split": 4}
     note = lambda start, end, pitch: {"start": start, "end": end, "pitch": pitch}
     slide, held, later = note(.95, 1.02, 58), note(1.02, 1.8, 59), note(1.8, 2.5, 61)
-    assert pipeline.one_line([slide, held, later], grid) == [held, later]
+    assert listen.one_line([slide, held, later], grid) == [held, later]
 
 
 def test_reopening_continues_from_the_last_finished_step(tmp_path, monkeypatch):
@@ -143,6 +143,11 @@ def test_other_sites_cannot_use_the_app(tmp_path):
     assert client.post("/api/songs", json={"link": LINK}, headers={"Origin": "https://evil.test"}).status_code == 403
     assert client.post("/api/songs", json={"link": LINK}).status_code == 403
     assert client.get("/api/songs").json == []
+
+
+def test_the_page_talks_to_this_app(tmp_path):
+    page = server.create_app(tmp_path).test_client().get("/backend.js").get_data(as_text=True)
+    assert "/api/songs" in page and "indexedDB" not in page
 
 
 @pytest.mark.parametrize("path", ["/api/songs/..%2f..%2fapp/notes", "/api/songs/aaaaaaaaaaa/notes", "/..%2fapp%2fserver.py",

@@ -165,3 +165,10 @@ test('fixing notes', () => {
   assert.deepEqual(flat(edit.remove(start, 2), line), [[0, 4, 60], [6, 7, 64], [12, 16, 65]]);
   assert.deepEqual(edit.movePitch([n(1, 0, 1, 42)], 1, 1, true)[0].pitch, 36);
 });
+
+test('both backends offer the same things', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const names = async file => [...(await readFile(new URL('../web/' + file, import.meta.url), 'utf8')).matchAll(/^export (?:const|async function|function) (\w+)/gm)].map(m => m[1]).sort();
+  const [web, desktop] = [await names('backend.js'), await names('backend-server.js')];
+  assert.deepEqual(desktop.filter(n => n !== 'addLink'), web); // only the desktop can fetch links
+});

@@ -7,14 +7,11 @@ import threading
 import time
 from pathlib import Path
 
-import numpy as np
 import soundfile as sf
 
-from . import fetch, rhythm, separate, transcribe
+from . import fetch, hear, listen, separate
 
 SONG_ID = re.compile(r"[A-Za-z0-9_-]{11}")
-PARTS = ("khuur", "guitar", "bass", "vocals", "drums")
-_PRESENT = 0.05  # a part quieter than this share of the song is leftovers, not an instrument
 log = logging.getLogger("khuur-parts")
 
 
@@ -35,57 +32,8 @@ def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def audible(notes: list[dict], sound: np.ndarray, song: np.ndarray, rate: int) -> list[dict]:
-    """Drops notes where an instrument is so faint next to the song that what is left is leakage from the others."""
-    def level(audio):
-        power = np.cumsum(np.r_[0, audio.astype(np.float64) ** 2])
-        a = np.clip((np.array([n["start"] for n in notes]) - .15) * rate, 0, len(audio)).astype(int)
-        b = np.clip((np.array([n["end"] for n in notes]) + .15) * rate, 0, len(audio)).astype(int)
-        return np.sqrt((power[b] - power[a]) / np.maximum(1, b - a))
-    if not notes:
-        return []
-    own = level(sound)
-    return [n for n, keep in zip(notes, (own > .0018) & (own > .08 * level(song))) if keep]
-
-
-def one_line(notes: list[dict], grid: dict) -> list[dict]:
-    """Where two notes of a melody would be written at the same instant, keeps the longer one."""
-    beats, split = grid["beats"], grid["split"]
-    steps = np.interp(np.arange(0, len(beats) - 1 + 1e-9, 1 / split), np.arange(len(beats)), beats)
-    longest = {}
-    for note in notes:
-        step = int(np.abs(steps - note["start"]).argmin())
-        if step not in longest or note["end"] - note["start"] > longest[step]["end"] - longest[step]["start"]:
-            longest[step] = note
-    return list(longest.values())
-
-
 def find_notes(song_dir: Path) -> dict:
-    """Listen to each separated instrument. Instruments the song does not have are left out."""
-    audio, rate = sf.read(str(song_dir / "mixer.flac"), dtype="float32", always_2d=True)
-    track = {name: audio[:, i] / separate.HEADROOM for i, name in enumerate(separate.CHANNELS)}
-    song = audio.sum(axis=1) / separate.HEADROOM
-    loud = {name: float(np.sqrt(np.mean(sound ** 2))) for name, sound in track.items()}
-    whole = np.sqrt(sum(v ** 2 for v in loud.values())) + 1e-9
-    listen = {
-        "khuur": lambda post: transcribe.melody(post, 46, 89),
-        "guitar": lambda post: transcribe.chords(post, 35, 88),
-        "bass": lambda post: transcribe.melody(post, 23, 60),
-        "vocals": lambda post: transcribe.melody(post, 36, 81),
-    }
-    grid = rhythm.find_beats(track["drums"], track["bass"], track["guitar"] + track["khuur"], rate)
-    parts = {}
-    for name in PARTS:
-        if loud[name] < _PRESENT * whole or loud[name] < 1e-4:
-            continue
-        found = (transcribe.drum_hits(track[name], rate) if name == "drums"
-                 else listen[name](transcribe.posteriors(track[name], rate)))
-        found = audible(found, track[name], song, rate)
-        if name in ("khuur", "bass", "vocals"):
-            found = one_line(found, grid)
-        if len(found) >= 8:
-            parts[name] = {"notes": [{"id": i + 1, **n} for i, n in enumerate(found)]}
-    return {"version": 1, "duration": round(len(audio) / rate, 3), "grid": grid, "parts": parts}
+    return hear.answer(listen.find_notes(*sf.read(str(song_dir / "mixer.flac"), dtype="int16", always_2d=True)))
 
 
 class Library:

@@ -1,10 +1,7 @@
 """Find the beat, so notes can be written into bars."""
-import librosa
 import numpy as np
 
 from .transcribe import band_attacks
-
-HOP = 256
 
 
 def find_beats(drums: np.ndarray, bass: np.ndarray, others: np.ndarray, rate: int) -> dict:
@@ -16,15 +13,46 @@ def find_beats(drums: np.ndarray, bass: np.ndarray, others: np.ndarray, rate: in
     mix = drums + bass + 0.5 * others
     if np.abs(mix).max() < 1e-3:
         return _grid(np.arange(0, length + .5, .5), 0, 4)
-    strength = librosa.onset.onset_strength(y=mix, sr=rate, hop_length=HOP, aggregate=np.median)
-    _, beats = librosa.beat.beat_track(onset_envelope=strength, sr=rate, hop_length=HOP, start_bpm=105, units="time",
-                                       trim=False)
-    beats = np.asarray(beats, float)
+    beats = _track(mix, rate)
     if len(beats) < 8:
         return _grid(np.arange(0, length + .5, .5), 0, 4)
     beats = _extend(_straighten(beats), length)
     times, (low, mid) = band_attacks(mix, rate, [(35, 160), (180, 2500)])
     return _grid(beats, _downbeat(beats, times, low, mid, bass, rate), _split(beats, times, low + mid))
+
+
+def _track(mix, rate, usual=105, strictness=100):
+    """The evenly spaced run of attacks that is strongest overall (Ellis 2007, "Beat tracking by dynamic programming")."""
+    edges = [30, 60, 120, 240, 480, 960, 1920, 3840, 7680, 15000]
+    times, bands = band_attacks(mix, rate, list(zip(edges, edges[1:])))
+    strength = np.median(bands / (bands.std(axis=1, keepdims=True) + 1e-9), axis=0)
+    fps = 1 / (times[1] - times[0])
+
+    # The tempo: how well the attacks line up with themselves one beat later, favouring everyday tempos.
+    lags = np.arange(int(fps * 60 / 220), int(fps * 60 / 45))
+    centred = strength - strength.mean()
+    spectrum = np.fft.rfft(centred, 2 * len(centred))
+    match = np.fft.irfft(np.abs(spectrum) ** 2)[lags]
+    period = lags[np.argmax(match * np.exp(-.5 * np.log2(60 * fps / lags / usual) ** 2))]
+
+    width = np.arange(-period, period + 1)
+    local = np.convolve(strength, np.exp(-.5 * (width * 32 / period) ** 2), "same") / (strength.std() + 1e-9)
+    back = np.arange(-2 * period, -period // 2 + 1)
+    price = -strictness * np.log(-back / period) ** 2
+    total, previous = local.copy(), np.full(len(local), -1)
+    for t in range(len(local)):
+        before = t + back
+        options = np.where(before >= 0, total[np.maximum(before, 0)] + price, 0)
+        best = int(options.argmax())
+        if options[best] > 0:
+            total[t] += options[best]
+            previous[t] = before[best] if before[best] >= 0 else -1
+    beat = len(total) - period + int(total[-period:].argmax())
+    found = []
+    while beat >= 0:
+        found.append(beat)
+        beat = previous[beat]
+    return times[found[::-1]]
 
 
 def _grid(beats, first, split):
