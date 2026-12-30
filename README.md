@@ -5,7 +5,7 @@ for vocals, and a simple drum part. Made for songs, like The HU's, that have no 
 
 **Open it: https://temka921.github.io/khuur-parts/**
 
-- **Mixer:** hear one instrument alone, or mute it and play along with the band.
+- **Mixer:** hear one instrument alone at a steady volume, or mute it and play along with the band.
 - **Practice:** slow a song down without changing its pitch, loop bars, follow the moving marker.
 - **Fix:** click a wrong note and correct it. Correct the tempo or where a bar starts.
 - **Print:** one part at a time, on paper or as a PDF.
@@ -30,18 +30,21 @@ Keys: arrows up/down change the pitch, Shift + left/right the length, Delete rem
 
 ## How accurate is it?
 
-A draft to correct by ear. Measured with known notes played by recorded instruments (a cello stands in for the khuur),
+A draft to correct by ear. Measured with known notes played by recorded instruments (a fiddle stands in for the khuur),
 where 100% means every note right and nothing extra:
 
 | Part | Alone | Mixed, no guitar | Full loud band |
 |---|---|---|---|
-| Khuur | 100% | 93% | 34% |
-| Bass | 100% | 97% | 85% |
-| Drums | 81% | 81% | 82% |
+| Khuur | 100% | 76% | 30% |
+| Bass | 100% | 96% | 88% |
+| Drums | 81% | 81% | 81% |
 | Guitar | 89% | | not measurable this way |
 
-The weak spot is separating the instruments, not reading the notes. The separation model has never heard of a khuur. It
-also does not recognise the sampled guitar in this test, though it does pick out real recorded guitars.
+The weak spot is separating the instruments, not reading the notes. The separation model has never heard of a khuur: it
+drops it among sounds it cannot name, and files it under guitar where the band is loud. So a second model listens to both
+channels and picks out what is bowed. Everything else unnamed goes to "Other sounds". It is strict, so that noise is not
+written down as khuur: if a bar seems to miss some khuur, listen for it there. Where khuur and guitar play in one
+channel at the same moment, they cannot be pulled apart.
 
 ## If something goes wrong
 
@@ -54,14 +57,15 @@ also does not recognise the sampled guitar in this test, though it does pick out
 
 - `web/` is the page: bars, frets, notation, mixer, printing. It talks to one of two backends with the same functions:
   `backend-server.js` (the Windows app) or `backend.js` with `worker.js` (everything in the browser).
-- `app/` is the Windows app. `listen.py`, `transcribe.py` and `rhythm.py` find the notes, and the web page runs the same
-  three files through [Pyodide](https://pyodide.org).
+- `app/` is the Windows app. `listen.py`, `sounds.py`, `transcribe.py` and `rhythm.py` sort the sounds and find the notes, and the
+  web page runs the same files through [Pyodide](https://pyodide.org).
 - To try the web version locally: `python -m http.server` in this folder, then open http://localhost:8000.
 - Tests: `python -m pytest tests` (with the Python above) and `node --test tests/web.test.mjs`.
 - `python -m tests.measure` produces the table above.
 
 Built on [Demucs](https://github.com/adefossez/demucs) (MIT) through
 [demucs-onnx](https://github.com/StemSplit/demucs-onnx) (MIT), Spotify's
-[Basic Pitch](https://github.com/spotify/basic-pitch) (Apache 2.0), [yt-dlp](https://github.com/yt-dlp/yt-dlp)
+[Basic Pitch](https://github.com/spotify/basic-pitch) (Apache 2.0), LAION's
+[CLAP](https://github.com/LAION-AI/CLAP) (Apache 2.0), [yt-dlp](https://github.com/yt-dlp/yt-dlp)
 (Unlicense), [alphaTab](https://alphatab.net) (MPL 2.0) and the Bravura font (OFL). The licences of the files included
 here are next to them.
