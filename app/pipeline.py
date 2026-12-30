@@ -48,6 +48,18 @@ def audible(notes: list[dict], sound: np.ndarray, song: np.ndarray, rate: int) -
     return [n for n, keep in zip(notes, (own > .0018) & (own > .08 * level(song))) if keep]
 
 
+def one_line(notes: list[dict], grid: dict) -> list[dict]:
+    """Where two notes of a melody would be written at the same instant, keeps the longer one."""
+    beats, split = grid["beats"], grid["split"]
+    steps = np.interp(np.arange(0, len(beats) - 1 + 1e-9, 1 / split), np.arange(len(beats)), beats)
+    longest = {}
+    for note in notes:
+        step = int(np.abs(steps - note["start"]).argmin())
+        if step not in longest or note["end"] - note["start"] > longest[step]["end"] - longest[step]["start"]:
+            longest[step] = note
+    return list(longest.values())
+
+
 def find_notes(song_dir: Path) -> dict:
     """Listen to each separated instrument. Instruments the song does not have are left out."""
     audio, rate = sf.read(str(song_dir / "mixer.flac"), dtype="float32", always_2d=True)
@@ -61,6 +73,7 @@ def find_notes(song_dir: Path) -> dict:
         "bass": lambda post: transcribe.melody(post, 23, 60),
         "vocals": lambda post: transcribe.melody(post, 36, 81),
     }
+    grid = rhythm.find_beats(track["drums"], track["bass"], track["guitar"] + track["khuur"], rate)
     parts = {}
     for name in PARTS:
         if loud[name] < _PRESENT * whole or loud[name] < 1e-4:
@@ -68,9 +81,10 @@ def find_notes(song_dir: Path) -> dict:
         found = (transcribe.drum_hits(track[name], rate) if name == "drums"
                  else listen[name](transcribe.posteriors(track[name], rate)))
         found = audible(found, track[name], song, rate)
+        if name in ("khuur", "bass", "vocals"):
+            found = one_line(found, grid)
         if len(found) >= 8:
             parts[name] = {"notes": [{"id": i + 1, **n} for i, n in enumerate(found)]}
-    grid = rhythm.find_beats(track["drums"], track["bass"], track["guitar"] + track["khuur"], rate)
     return {"version": 1, "duration": round(len(audio) / rate, 3), "grid": grid, "parts": parts}
 
 

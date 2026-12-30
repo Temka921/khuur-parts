@@ -84,6 +84,13 @@ def test_notes_heard_only_as_leakage_are_dropped():
     assert [n["start"] for n in pipeline.audible(notes, own, own, 44100)] == [0, 1, 2.5, 3.2]  # quiet solo stays
 
 
+def test_a_melody_is_one_line():
+    grid = {"beats": [0, 1, 2, 3], "split": 4}
+    note = lambda start, end, pitch: {"start": start, "end": end, "pitch": pitch}
+    slide, held, later = note(.95, 1.02, 58), note(1.02, 1.8, 59), note(1.8, 2.5, 61)
+    assert pipeline.one_line([slide, held, later], grid) == [held, later]
+
+
 def test_reopening_continues_from_the_last_finished_step(tmp_path, monkeypatch):
     folder = tmp_path / ID
     folder.mkdir()
