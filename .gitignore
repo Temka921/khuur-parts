@@ -1,0 +1,5 @@
+# Songs are other people's work and your own fixes. They stay on your PC.
+songs/
+.claude/
+__pycache__/
+.pytest_cache/

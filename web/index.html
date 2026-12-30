@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Khuur Parts</title>
+<link rel="icon" href="mark.svg">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/alphatab/alphaTab.min.js" defer></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<aside>
+  <h1><img src="mark.svg" alt="" width="28" height="36">Khuur Parts</h1>
+  <form id="add">
+    <label for="link">YouTube link</label>
+    <input id="link" type="text" inputmode="url" autocomplete="off" placeholder="https://www.youtube.com/watch?v=" aria-describedby="add-error">
+    <div class="row">
+      <button class="main">Add song</button>
+      <label class="button" for="file">Use a file</label>
+      <input id="file" type="file" accept="audio/*,video/*">
+    </div>
+    <p id="add-error" role="alert"></p>
+  </form>
+  <nav aria-label="Songs"><ul id="songs"></ul></nav>
+</aside>
+
+<main>
+  <section id="empty">
+    <h2>Pick a song to practise</h2>
+    <p>Paste a YouTube link on the left. The app splits the song into its instruments and writes a part for each one.
+      A new song takes a little longer than its own playing time. You can close the app and come back; it carries on.</p>
+  </section>
+
+  <section id="practice" hidden>
+    <header>
+      <h2 id="title"></h2>
+      <div class="tools">
+        <span id="saved" role="status"></span>
+        <details id="beat">
+          <summary>Fix the beat</summary>
+          <div class="panel">
+            <label>Beats a minute <input id="bpm" type="number" min="30" max="300" step="0.1"></label>
+            <p class="hint" id="bpm-hint"></p>
+            <label>Beats in a bar <select id="per-bar"><option>2<option>3<option>4<option>5<option>6<option>7</select></label>
+            <label>Each beat splits in <select id="split"><option value="4">2 and 4<option value="3">3</select></label>
+            <button id="bar-here" type="button">Start a bar at the selected note</button>
+          </div>
+        </details>
+        <button id="print" type="button">Print this part</button>
+      </div>
+      <div id="parts" role="tablist" aria-label="Part to read"></div>
+      <label id="tuning-box">Tuning <select id="tuning"></select></label>
+      <label id="shift-box">Written pitch <select id="shift"></select></label>
+    </header>
+    <p id="notice" role="status"></p>
+    <div id="sheet" tabindex="0" aria-label="Written part"><div id="page"><div id="score"></div><div id="now"></div><div id="picked"></div></div></div>
+
+    <footer>
+      <div id="fix" role="toolbar" aria-label="Fix the selected note">
+        <span id="which"></span>
+        <button type="button" data-do="up" title="Arrow up">Higher</button>
+        <button type="button" data-do="down" title="Arrow down">Lower</button>
+        <button type="button" data-do="longer" title="Shift + arrow right">Longer</button>
+        <button type="button" data-do="shorter" title="Shift + arrow left">Shorter</button>
+        <button type="button" data-do="add">Add note</button>
+        <button type="button" data-do="remove" title="Delete">Delete</button>
+        <button type="button" data-do="undo" title="Ctrl + Z">Undo</button>
+      </div>
+      <div id="transport">
+        <button id="play" class="main" type="button" title="Space">Play</button>
+        <output id="clock">0:00</output>
+        <input id="seek" type="range" min="0" step="0.1" value="0" aria-label="Place in the song">
+        <output id="length">0:00</output>
+        <label>Speed <input id="speed" type="range" min="50" max="100" step="5" value="100"><output id="speed-now">100%</output></label>
+        <fieldset id="loop">
+          <label class="check"><input id="loop-on" type="checkbox">Loop bars</label>
+          <input id="loop-from" type="number" min="1" value="1" aria-label="First bar of the loop">
+          <span>to</span>
+          <input id="loop-to" type="number" min="1" value="4" aria-label="Last bar of the loop">
+        </fieldset>
+      </div>
+      <div id="mixer" role="group" aria-label="Mixer"></div>
+    </footer>
+  </section>
+</main>
+<div id="paper" aria-hidden="true"></div>
+</body>
+</html>
