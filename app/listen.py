@@ -38,8 +38,12 @@ def one_line(notes: list[dict], grid: dict) -> list[dict]:
     return list(longest.values())
 
 
-def playing(sure: np.ndarray, certain: float = .5, doubtful: float = .03) -> np.ndarray:
-    """Where something is bowed. A doubtful moment counts when it runs on from a certain one."""
+def playing(sure: np.ndarray, certain: float = .35, doubtful: float = .03) -> np.ndarray:
+    """Where something is bowed. A doubtful moment counts when it runs on from a certain one.
+
+    On test instruments and a whole song, any "certain" from .2 to .6 gives the same answer. Keep away from those ends:
+    the web page and the desktop round differently, and near a limit they would disagree.
+    """
     edges = np.flatnonzero(np.diff(np.r_[0, sure > doubtful, 0].astype(np.int8)))
     found = np.zeros(len(sure), bool)
     for a, b in zip(edges[::2], edges[1::2]):
