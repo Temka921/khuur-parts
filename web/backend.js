@@ -29,9 +29,13 @@ export const links = false; // web pages are not allowed to download from YouTub
 /** Turns on the use of several processor cores, which needs one reload on the first visit. */
 export async function start() {
   if (crossOriginIsolated || !navigator.serviceWorker) return;
-  await navigator.serviceWorker.register('sw.js');
-  await navigator.serviceWorker.ready;
-  if (sessionStorage.reloaded) return; // this browser cannot do it, so work with one core
+  try {
+    await navigator.serviceWorker.register('sw.js');
+    await navigator.serviceWorker.ready;
+  } catch {
+    return; // blocked here, so work with one core: slower, same result
+  }
+  if (sessionStorage.reloaded) return; // this browser cannot do it
   sessionStorage.reloaded = 1;
   location.reload();
   await new Promise(() => {});
