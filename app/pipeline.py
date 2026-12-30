@@ -43,7 +43,7 @@ def find_parts(song_dir: Path, progress=lambda step, done: None) -> dict:
     if samples.shape[1] < len(listen.CHANNELS):  # separated by an earlier version, which had no channel for other sounds
         samples = np.pad(samples, ((0, 0), (0, len(listen.CHANNELS) - samples.shape[1])))
     seconds = len(samples) / rate
-    expected = {"sounds": 2 * seconds / 2.5 + 1, "notes": 4 * seconds / 1.64 + 1}
+    expected = {"sounds": seconds / 2.5 + 1, "notes": 4 * seconds / 1.64 + 1}
     names = {"sounds": "Telling the instruments apart", "notes": "Finding the notes"}
     count = dict.fromkeys(expected, 0)
 

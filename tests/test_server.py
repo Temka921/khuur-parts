@@ -1,5 +1,4 @@
 import io
-import itertools
 import json
 import threading
 import time
@@ -30,12 +29,10 @@ def fake_separate(folder, progress=lambda p: None):
 
 @pytest.fixture(autouse=True)
 def ears(monkeypatch):
-    """Stands in for the model that names sounds. It is asked about the khuur channel, then about the guitar channel."""
-    verdicts = itertools.cycle([1.0, 0.0])
-
+    """Stands in for the model that names sounds: all that is unnamed is a bowed string."""
     def bowed(audio, rate):
         times = np.arange(0, len(audio) / rate + .5, .5)
-        return times, np.full(len(times), next(verdicts))
+        return times, np.ones(len(times))
         yield
     monkeypatch.setattr(sounds, "bowed", bowed)
 

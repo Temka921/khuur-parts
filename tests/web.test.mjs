@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { timeline, slices, writeBars, withTempo, tempo } from '../web/grid.js';
 import { fret, handFor, suggestTuning, TUNINGS } from '../web/tab.js';
-import { writePart, findKey, noteName } from '../web/tex.js';
+import { letterFor, writePart, findKey, noteName } from '../web/tex.js';
 
 const alphaTab = createRequire(import.meta.url)('../web/vendor/alphatab/alphaTab.min.js');
 const E = TUNINGS.guitar[0].strings;
@@ -91,12 +91,19 @@ test('khuur can be read as notes or tab, and both sound the same', () => {
   const read = more => { const w = writePart({ grid: even(100, 12), parts: { khuur: { notes, ...more } } }, 'khuur', 'x');
     return [w, alphaTab.importer.ScoreLoader.loadAlphaTex(w.tex).tracks[0].staves[0]]; };
   const pitches = staff => staff.bars.flatMap(b => b.voices[0].beats).flatMap(b => b.notes).filter(x => !x.isTieDestination).map(x => x.realValue);
-  const [asNotes, staff] = read({}), [tab, two] = read({ view: 'tab', shift: 5 });
+  const [asNotes, staff] = read({}), [tab, two] = read({ view: 'tab', shift: -1 });
   assert.equal(asNotes.tuning, null);
-  assert.deepEqual(two.tuning, [58, 53]);
+  assert.deepEqual(tab.tuning, [58, 53]);
   assert.ok(two.showTablature && !two.showStandardNotation);
-  assert.deepEqual(pitches(two), pitches(staff));
+  assert.deepEqual(pitches(two), pitches(staff).map(p => p - 1));
   assert.equal(tab.missing, 0);
+});
+
+test('khuur tab is read in letters, with a mark for each octave above the low string', () => {
+  const read = (pitches, low, key) => pitches.map(p => letterFor(p - 12, low, key)).join(' ');
+  assert.equal(read([53, 55, 57, 58, 60, 62, 64, 65, 67, 69, 70, 77, 82], 53, 'Bb'), 'F G A B♭ C D E F′ G′ A′ B♭′ F″ B♭″');
+  assert.equal(read([51, 56, 63, 75], 51, 'Db'), 'E♭ A♭ E♭′ E♭″');
+  assert.equal(read([54, 66], 52, 'D'), 'F♯ F♯′');
 });
 
 test('khuur tuning goes down with the song', () => {

@@ -114,7 +114,7 @@ def flac():
     return out.getvalue()
 (step, flac)`);
   const seconds = python.runPython('len(samples)') / RATE, count = { sounds: 0, notes: 0 };
-  const stages = { sounds: ['Telling the instruments apart', 2 * seconds / 2.5], notes: ['Finding the notes', 4 * seconds / 1.64] };
+  const stages = { sounds: ['Telling the instruments apart', seconds / 2.5], notes: ['Finding the notes', 4 * seconds / 1.64] };
   for (let next = step(); next;) {
     const [name, data, shape] = next.toJs();
     next.destroy();

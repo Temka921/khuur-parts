@@ -40,11 +40,15 @@ where 100% means every note right and nothing extra:
 | Drums | 81% | 81% | 81% |
 | Guitar | 89% | | not measurable this way |
 
-The weak spot is separating the instruments, not reading the notes. The separation model has never heard of a khuur: it
-drops it among sounds it cannot name, and files it under guitar where the band is loud. So a second model listens to both
-channels and picks out what is bowed. Everything else unnamed goes to "Other sounds". It is strict, so that noise is not
-written down as khuur: if a bar seems to miss some khuur, listen for it there. Where khuur and guitar play in one
-channel at the same moment, they cannot be pulled apart.
+The weak spot is separating the instruments, not reading the notes. The separation model has never heard of a khuur and
+drops it among all sounds it cannot name. So a second model listens there and picks out what is bowed; the rest goes to
+"Other sounds". It is strict, so that noise is not written down as khuur: if a bar seems to miss some khuur, listen for it
+there. Where the band is loud, some khuur may also be hidden in the Guitar channel, and the app cannot get it out.
+
+## Khuur tab
+
+A khuur has no frets, so its tab has letters, not numbers: two lines for the two strings, and on them the note to find.
+′ and ″ mark the second and third octave above the thick string. Choose *Show: Khuur tab*, and the tuning of your strings.
 
 ## If something goes wrong
 

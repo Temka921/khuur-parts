@@ -18,9 +18,9 @@ export const TUNINGS = { guitar: family(E_GUITAR), bass: family(E_BASS), khuur: 
 const STRETCH = 4, KEEP = 24;
 const HANDS = {
   guitar: { reach: 20, extra: () => 0 },
-  // Two octaves up each string. The neck marks of the high string start nine half steps up; below that, players use the
+  // Without frets nothing ends the neck: two octaves up each string are usual, a third is played in harmonics. The neck marks of the high string start nine half steps up; below that, players use the
   // low string (chart in Araanz Bat-Ochir's "Book of Morin Khuur").
-  khuur: { reach: 24, extra: held => held.filter(h => h.string === 1 && h.fret > 0 && h.fret < 9).length * 6 },
+  khuur: { reach: 36, usual: 24, extra: held => held.filter(h => h.string === 1 && h.fret > 0 && h.fret < 9).length * 6 },
 };
 
 /**
@@ -33,7 +33,7 @@ export function suggestTuning(notes, kind) {
   if (kind === 'khuur') {
     // Khuurs stay close to F and B♭. Of those tunings, take the one that can play the most of the notes. What none of them
     // can play is more likely another instrument than a khuur tuned far down.
-    const lost = ([high, low]) => pitches.filter(p => p < low || p > high + HANDS.khuur.reach).length;
+    const lost = ([high, low]) => pitches.filter(p => p < low || p > high + HANDS.khuur.usual).length;
     return KHUUR.slice(0, 4).map(t => t.strings).reduce((a, b) => (lost(b) < lost(a) ? b : a));
   }
   const standard = TUNINGS[kind][0].strings;

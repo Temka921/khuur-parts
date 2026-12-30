@@ -22,13 +22,11 @@ def test_a_doubtful_moment_counts_only_next_to_a_certain_one():
     assert listen.playing(sure).tolist() == [False, True, True, True, False, False, False, False, True]
 
 
-def test_khuur_is_gathered_and_other_sounds_leave_it(monkeypatch):
-    """The khuur channel holds khuur, then noise. The guitar channel holds guitar, then misfiled khuur."""
-    verdicts = iter([lambda t: t < 10, lambda t: t >= 10])
-
+def test_khuur_is_sorted_from_background_and_nothing_else_is_touched(monkeypatch):
+    """The khuur channel holds khuur for ten seconds, then noise."""
     def bowed(audio, rate):
         times = np.arange(0, 20.5, .5)
-        return times, next(verdicts)(times).astype(float)
+        return times, (times < 10).astype(float)
         yield
     monkeypatch.setattr(sounds, "bowed", bowed)
     samples = np.zeros((RATE * 20, len(listen.CHANNELS)), np.int16)
@@ -37,17 +35,12 @@ def test_khuur_is_gathered_and_other_sounds_leave_it(monkeypatch):
     before = samples.copy()
     finish(listen.divide(samples, RATE))
 
-    def holds(name, half):
-        """Which channels' original sound is found in this channel now."""
-        part = slice(RATE, 9 * RATE) if half == 1 else slice(11 * RATE, 19 * RATE)
-        now = samples[part, listen.CHANNELS.index(name)].astype(float)
-        return {n for n in HERTZ if now.any() and before[part, listen.CHANNELS.index(n)].any()
-                and abs(np.corrcoef(now, before[part, listen.CHANNELS.index(n)])[0, 1]) > .5}
-    assert (holds("khuur", 1), holds("khuur", 2)) == ({"khuur"}, {"guitar"})
-    assert (holds("guitar", 1), holds("guitar", 2)) == ({"guitar"}, set())
-    assert (holds("other", 1), holds("other", 2)) == (set(), {"khuur"})
-    assert np.abs(samples.sum(1, dtype=int) - before.sum(1, dtype=int)).max() <= 3  # the whole song sounds the same
-    for name in ("bass", "drums", "vocals"):
+    khuur, other = listen.CHANNELS.index("khuur"), listen.CHANNELS.index("other")
+    first, second = slice(0, 9 * RATE), slice(11 * RATE, None)
+    assert (samples[first, khuur] == before[first, khuur]).all() and not samples[first, other].any()
+    assert (samples[second, other] == before[second, khuur]).all() and not samples[second, khuur].any()
+    assert (samples.sum(1, dtype=int) == before.sum(1, dtype=int)).all()  # the whole song sounds the same
+    for name in ("guitar", "bass", "drums", "vocals"):
         assert (samples[:, listen.CHANNELS.index(name)] == before[:, listen.CHANNELS.index(name)]).all()
 
 

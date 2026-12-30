@@ -48,23 +48,20 @@ def playing(sure: np.ndarray, certain: float = .5, doubtful: float = .03) -> np.
 
 
 def divide(samples: np.ndarray, rate: int):
-    """Sorts the khuur from everything else, in place. A generator, like find_parts.
+    """Sorts the khuur from background sounds, in place. A generator, like find_parts.
 
-    The separator does not know the khuur. It leaves it among all sounds it cannot name, and where the band is loud it
-    often files it under guitar. So listen to both channels: what is bowed is the khuur, the unnamed rest is "other".
+    The separator does not know the khuur and leaves it among all sounds it cannot name. What is bowed there is the khuur,
+    the rest is "other". The guitar channel is left alone, although some khuur may hide in it where the band is loud:
+    the listening model takes heavy distorted guitar for a bowed string (a khuur player checked this in Wolf Totem).
     """
-    khuur, guitar, other = (CHANNELS.index(name) for name in ("khuur", "guitar", "other"))
-    share = {}
-    for channel in (khuur, guitar):
-        times, sure = yield from sounds.bowed(samples[:, channel].astype(np.float32) / (32768 * HEADROOM), rate)
-        share[channel] = times, playing(sure).astype(np.float32)
+    khuur, other = CHANNELS.index("khuur"), CHANNELS.index("other")
+    times, sure = yield from sounds.bowed(samples[:, khuur].astype(np.float32) / (32768 * HEADROOM), rate)
+    share = playing(sure).astype(np.float32)
     for start in range(0, len(samples), 10 * rate):  # ten seconds at a time keeps memory small
         piece = samples[start:start + 10 * rate]
-        now = (start + np.arange(len(piece))) / rate
-        named, misfiled = (np.interp(now, *share[c]) * piece[:, c] for c in (khuur, guitar))
-        piece[:, other] = np.round(piece[:, khuur] - named)
-        piece[:, guitar] = np.round(piece[:, guitar] - misfiled)
-        piece[:, khuur] = np.clip(np.round(named + misfiled), -32768, 32767)
+        kept = np.round(np.interp((start + np.arange(len(piece))) / rate, times, share) * piece[:, khuur])
+        piece[:, other] = piece[:, khuur] - kept
+        piece[:, khuur] = kept
 
 
 def steady(sound: np.ndarray, rate: int, most: float = 12) -> list[int]:
@@ -88,7 +85,6 @@ def steady(sound: np.ndarray, rate: int, most: float = 12) -> list[int]:
 def find_parts(samples: np.ndarray, rate: int):
     """samples: 16-bit, one column per channel, with "other" still empty. Sorts the channels in place and returns the
     parts. Instruments the song does not have are left out."""
-    tab = samples[:, CHANNELS.index("guitar")].copy()  # the tab keeps what is sorted away, in case it was guitar after all
     yield from divide(samples, rate)
 
     def track(name):
@@ -103,13 +99,13 @@ def find_parts(samples: np.ndarray, rate: int):
     grid = rhythm.find_beats(track("drums"), track("bass"), track("guitar") + track("khuur") + track("other"), rate)
     parts = {}
     for name in PARTS:
-        if name != "guitar" and (loud[name] < _PRESENT * whole or loud[name] < 1e-4):
+        if loud[name] < _PRESENT * whole or loud[name] < 1e-4:
             continue
         if name == "drums":
             found = audible(transcribe.drum_hits(track(name), rate), track(name), song, rate)
         else:
             read, low, high = kinds[name]
-            sound = tab.astype(np.float32) / (32768 * HEADROOM) if name == "guitar" else track(name)
+            sound = track(name)
             found = audible(read((yield from transcribe.posteriors(sound, rate)), low, high), sound, song, rate)
         if name in kinds and kinds[name][0] is line:
             found = one_line(found, grid)

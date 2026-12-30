@@ -2,6 +2,7 @@ import * as backend from './backend.js';
 import { CHANNELS, Player } from './player.js';
 import { PARTS, asTab, noteName, shiftOf, writePart } from './tex.js';
 import { TUNINGS } from './tab.js';
+import { drawLetters } from './letters.js';
 import { tempo, withTempo } from './grid.js';
 import * as edit from './edit.js';
 
@@ -151,6 +152,7 @@ const score = new alphaTab.AlphaTabApi($('score'), {
   notation: { elements: { scoreTitle: false, scoreSubTitle: false, trackNames: false, effectTempo: false } },
   player: { playerMode: alphaTab.PlayerMode.Disabled },
 });
+drawLetters($('score'), () => view);
 score.error.on(error => { $('notice').textContent = 'This part could not be drawn: ' + error.message; });
 
 function show(name) {
@@ -168,21 +170,25 @@ function draw() {
   $('view-box').hidden = part !== 'khuur';
   $('view').value = tab ? 'tab' : 'notes';
   $('tuning-box').hidden = !tab;
-  $('shift-box').hidden = !!(tab || kind.drums);
+  $('shift-box').hidden = !!(kind.tab || kind.drums);
   if (tab) {
     const same = t => String(t.strings) === String(view.tuning);
     $('tuning').replaceChildren(...TUNINGS[part].map(t => new Option(t.name, t.name, false, same(t))));
-  } else $('shift').value = data.parts[part].shift ?? 0;
+  }
+  $('shift').value = data.parts[part].shift ?? 0;
   $('bpm').value = tempo(data.grid).toFixed(1);
   $('per-bar').value = data.grid.per_bar;
   $('split').value = data.grid.split;
   const gaps = data.grid.beats.slice(1).map((b, i) => b - data.grid.beats[i]);
   $('bpm-hint').textContent = Math.max(...gaps) > 1.02 * Math.min(...gaps)
     ? 'The tempo changes during this song and the bars follow it. A number typed here sets one steady tempo instead.' : '';
-  $('notice').textContent = view.missing
-    ? `${view.missing} ${view.missing === 1 ? 'note does' : 'notes do'} not fit this tuning and ${view.missing === 1 ? 'is' : 'are'} left out.` : kind.hint ?? '';
+  const hint = (tab && kind.tabHint) || kind.hint || '';
+  $('notice').textContent = (view.missing
+    ? `${view.missing} ${view.missing === 1 ? 'note does' : 'notes do'} not fit this tuning and ${view.missing === 1 ? 'is' : 'are'} left out. ` : '') + hint;
   for (const end of ['loop-from', 'loop-to']) $(end).max = view.line.bars;
   places = [];
+  score.settings.display.stretchForce = view.letters ? 1.35 : 1; // letters need more room than numbers
+  score.updateSettings();
   score.tex(view.tex);
 }
 
@@ -339,11 +345,12 @@ $('print').onclick = () => {
   $('print').disabled = true;
   const paper = new alphaTab.AlphaTabApi(host, {
     core: { fontDirectory: fonts, enableLazyLoading: false },
-    display: { scale: 0.8 },
+    display: { scale: 0.8, stretchForce: view.letters ? 1.35 : 1 },
     notation: { elements: { trackNames: false } },
     player: { playerMode: alphaTab.PlayerMode.Disabled },
   });
-  const done = () => { paper.destroy(); $('paper').replaceChildren(); $('print').disabled = false; };
+  const printed = view, stop = drawLetters(host, () => printed);
+  const done = () => { stop(); paper.destroy(); $('paper').replaceChildren(); $('print').disabled = false; };
   paper.error.on(error => { done(); $('notice').textContent = 'This part could not be printed: ' + error.message; });
   let ready = false;
   paper.postRenderFinished.on(async () => {
