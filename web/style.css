@@ -58,7 +58,7 @@ main { min-width: 0; min-height: 0; display: grid; }
 #parts button:hover:not([aria-selected=true]) { color: var(--ink); }
 #parts [aria-selected=true], #parts [aria-selected=true]:hover { background: var(--paper); color: var(--ground); font-weight: 600; }
 .tools { display: flex; align-items: center; justify-content: flex-end; gap: 8px; }
-#tuning-box, #shift-box { justify-self: end; }
+#reading { justify-self: end; display: flex; flex-wrap: wrap; gap: 8px 16px; }
 label { display: inline-flex; align-items: center; gap: 8px; }
 #add div:has(> #link) { display: grid; gap: 8px; }
 #add label[for=link] { font-weight: 600; }
@@ -103,7 +103,7 @@ output { font-variant-numeric: tabular-nums; }
   body { grid-template-columns: 1fr; height: auto; }
   #practice { grid-template-rows: auto auto 60dvh auto; }
   #practice > header { grid-template-columns: minmax(0, 1fr); }
-  #tuning-box, #shift-box { justify-self: start; }
+  #reading { justify-self: start; }
   .panel { right: auto; left: 0; max-width: calc(100vw - 40px); }
   #mixer { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   #empty { justify-self: start; }

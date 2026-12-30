@@ -43,7 +43,7 @@ def check_notes(data) -> bool:
                     set(n) - {"fixed"} == _NOTE and type(n["id"]) is int and type(n["pitch"]) is int and 0 <= n["pitch"] <= 127
                     and _number(n["start"], -10, 3700) and _number(n["end"], n["start"], 3700)
                     for n in part["notes"])
-                and _number(part.get("shift", 0), -24, 24)
+                and _number(part.get("shift", 0), -24, 24) and part.get("view", "notes") in ("notes", "tab")
                 and all(type(p) is int and 0 <= p <= 127 for p in part.get("tuning", []))
                 and len(part.get("tuning", [])) <= 8
                 for part in parts.values()))

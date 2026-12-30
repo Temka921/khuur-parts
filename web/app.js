@@ -1,6 +1,6 @@
 import * as backend from './backend.js';
 import { CHANNELS, Player } from './player.js';
-import { PARTS, noteName, writePart } from './tex.js';
+import { PARTS, asTab, noteName, shiftOf, writePart } from './tex.js';
 import { TUNINGS } from './tab.js';
 import { tempo, withTempo } from './grid.js';
 import * as edit from './edit.js';
@@ -164,9 +164,12 @@ function draw() {
   view = writePart(data, part, song.title);
   const kind = PARTS[part];
   for (const tab of $('parts').children) tab.setAttribute('aria-selected', String(tab.dataset.part === part));
-  $('tuning-box').hidden = !kind.tab;
-  $('shift-box').hidden = !!(kind.tab || kind.drums);
-  if (kind.tab) {
+  const tab = asTab(data.parts[part], part);
+  $('view-box').hidden = part !== 'khuur';
+  $('view').value = tab ? 'tab' : 'notes';
+  $('tuning-box').hidden = !tab;
+  $('shift-box').hidden = !!(tab || kind.drums);
+  if (tab) {
     const same = t => String(t.strings) === String(view.tuning);
     $('tuning').replaceChildren(...TUNINGS[part].map(t => new Option(t.name, t.name, false, same(t))));
   } else $('shift').value = data.parts[part].shift ?? 0;
@@ -177,7 +180,7 @@ function draw() {
   $('bpm-hint').textContent = Math.max(...gaps) > 1.02 * Math.min(...gaps)
     ? 'The tempo changes during this song and the bars follow it. A number typed here sets one steady tempo instead.' : '';
   $('notice').textContent = view.missing
-    ? `${view.missing} ${view.missing === 1 ? 'note does' : 'notes do'} not fit under one hand in this tuning and ${view.missing === 1 ? 'is' : 'are'} left out.` : kind.hint ?? '';
+    ? `${view.missing} ${view.missing === 1 ? 'note does' : 'notes do'} not fit this tuning and ${view.missing === 1 ? 'is' : 'are'} left out.` : kind.hint ?? '';
   for (const end of ['loop-from', 'loop-to']) $(end).max = view.line.bars;
   places = [];
   score.tex(view.tex);
@@ -206,7 +209,7 @@ score.beatMouseDown.on(beat => {
 score.noteMouseDown.on(note => {
   const piece = placeOf(note.beat);
   if (!piece?.slice) return;
-  const shift = data.parts[part].shift ?? 0;
+  const shift = shiftOf(data.parts[part], part);
   const hit = PARTS[part].drums ? piece.slice.notes[note.index] : piece.slice.notes.find(n => n.pitch + shift === note.realValue);
   if (hit) pick(piece, hit.id, false);
 });
@@ -234,7 +237,7 @@ function drawPicked() {
   $('fix').querySelector('[data-do=add]').textContent = note ? 'Split in two' : 'Add note';
   $('bar-here').disabled = !place;
   if (!place) { $('which').textContent = 'Click a note to fix it'; return; }
-  const bar = Math.floor(place.piece.at / view.line.size) + 1, shift = data.parts[part].shift ?? 0;
+  const bar = Math.floor(place.piece.at / view.line.size) + 1, shift = shiftOf(data.parts[part], part);
   $('which').textContent = `Bar ${bar}: ` + (note ? DRUM_NAMES[PARTS[part].drums ? note.pitch : -1] ?? noteName(note.pitch + shift, view.key).replace('#', '♯').replace('b', '♭') : 'rest');
   const heads = place.box.notes ?? [];
   const head = note && heads.find(h => PARTS[part].drums ? slice.notes[h.note.index]?.id === note.id : h.note.realValue === note.pitch + shift);
@@ -315,6 +318,7 @@ $('shift').replaceChildren(...Array.from({ length: 25 }, (_, i) => {
   const by = 12 - i, size = Math.abs(by) === 12 ? 'One octave' : `${Math.abs(by)} half step${Math.abs(by) === 1 ? '' : 's'}`;
   return new Option(by === 0 ? 'As heard' : `${size} ${by > 0 ? 'higher' : 'lower'}`, by, by === 0);
 }));
+$('view').onchange = () => changePart({ view: $('view').value });
 $('shift').onchange = () => changePart({ shift: Number($('shift').value) });
 $('bpm').onchange = () => {
   const bpm = Number($('bpm').value);

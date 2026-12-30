@@ -71,10 +71,12 @@ def test_link_to_notes(tmp_path, fakes):
     assert piece.status_code == 206 and piece.data == b"fLaC"
 
     notes["parts"]["khuur"]["notes"][0]["pitch"] = 70
+    notes["parts"]["khuur"]["view"] = "tab"
     assert client.put(f"/api/songs/{ID}/notes", json=notes, headers=HERE).status_code == 204
     assert client.get(f"/api/songs/{ID}/notes").json["parts"]["khuur"]["notes"][0]["pitch"] == 70
     for ruin in ({}, [], notes | {"parts": {"x": {}}}, notes | {"grid": notes["grid"] | {"beats": [2, 1]}},
-                 notes | {"grid": notes["grid"] | {"split": 7}}, notes | {"boost": {"khuur": [99]}}):
+                 notes | {"grid": notes["grid"] | {"split": 7}}, notes | {"boost": {"khuur": [99]}},
+                 notes | {"parts": {"khuur": notes["parts"]["khuur"] | {"view": "x"}}}):
         assert client.put(f"/api/songs/{ID}/notes", json=ruin, headers=HERE).status_code == 400
     assert client.get(f"/api/songs/{ID}/notes").json == notes
 

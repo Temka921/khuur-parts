@@ -1,6 +1,6 @@
 # Khuur Parts
 
-Turns a song into parts you can practise: notes for the morin khuur (horse head fiddle), tab for guitar and bass, notes
+Turns a song into parts you can practise: notes or two-string tab for the morin khuur (horse head fiddle), tab for guitar and bass, notes
 for vocals, and a simple drum part. Made for songs, like The HU's, that have no published notes.
 
 **Open it: https://temka921.github.io/khuur-parts/**

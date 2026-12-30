@@ -11,7 +11,17 @@ const family = base => [
   ['C standard', down(base, 4)], ['Drop B♭', drop(down(base, 4))],
   ['B standard', down(base, 5)], ['Drop A', drop(down(base, 5))],
 ].map(([name, strings]) => ({ name, strings }));
-export const TUNINGS = { guitar: family(E_GUITAR), bass: family(E_BASS) };
+// The khuur's two strings are a fourth apart, F and B♭, or both lower to suit a song.
+const KHUUR = ['F B♭', 'E A', 'E♭ A♭', 'D G', 'D♭ G♭', 'C F', 'B E', 'B♭ E♭', 'A D', 'A♭ D♭'].map((name, by) => ({ name, strings: [58 - by, 53 - by] }));
+export const TUNINGS = { guitar: family(E_GUITAR), bass: family(E_BASS), khuur: KHUUR };
+
+const STRETCH = 4, KEEP = 24;
+const HANDS = {
+  guitar: { reach: 20, extra: () => 0 },
+  // Two octaves up each string. The neck marks of the high string start nine half steps up; below that, players use the
+  // low string (chart in Araanz Bat-Ochir's "Book of Morin Khuur").
+  khuur: { reach: 24, extra: held => held.filter(h => h.string === 1 && h.fret > 0 && h.fret < 9).length * 6 },
+};
 
 /**
  * Standard tuning if it reaches the low notes. Otherwise the tuning whose lowest string is at, or just under, the lowest
@@ -20,6 +30,12 @@ export const TUNINGS = { guitar: family(E_GUITAR), bass: family(E_BASS) };
 export function suggestTuning(notes, kind) {
   const pitches = notes.map(n => n.pitch).sort((a, b) => a - b);
   const lowest = pitches[Math.floor(pitches.length * 0.02)] ?? 127;
+  if (kind === 'khuur') {
+    // Khuurs stay close to F and B♭. Of those tunings, take the one that can play the most of the notes. What none of them
+    // can play is more likely another instrument than a khuur tuned far down.
+    const lost = ([high, low]) => pitches.filter(p => p < low || p > high + HANDS.khuur.reach).length;
+    return KHUUR.slice(0, 4).map(t => t.strings).reduce((a, b) => (lost(b) < lost(a) ? b : a));
+  }
   const standard = TUNINGS[kind][0].strings;
   if (standard.at(-1) <= lowest) return standard;
   const open = strings => pitches.filter(p => strings.includes(p)).length;
@@ -27,10 +43,9 @@ export function suggestTuning(notes, kind) {
   return near.length ? near.reduce((a, b) => (open(b) > open(a) ? b : a)) : TUNINGS[kind].at(-1).strings;
 }
 
-const FRETS = 20, STRETCH = 4, KEEP = 24;
 
 /** Every way to hold these pitches (high to low), one string each, within reach of one hand. */
-function shapes(pitches, tuning) {
+function shapes(pitches, tuning, hand) {
   const found = [];
   const place = (i, string, held) => {
     if (i === pitches.length) {
@@ -38,13 +53,13 @@ function shapes(pitches, tuning) {
       const low = Math.min(...pressed), high = Math.max(...pressed);
       if (pressed.length && high - low > STRETCH) return;
       const skipped = held.length ? held.at(-1).string - held[0].string + 1 - held.length : 0; // must be muted
-      found.push({ held, hand: pressed.length ? low : null, cost: skipped * 2 +
+      found.push({ held, hand: pressed.length ? low : null, cost: skipped * 2 + hand.extra(held) +
                    (pressed.length ? (high - low) * 0.5 + low * 0.12 + Math.max(0, high - 12) * 0.5 : 0) });
       return;
     }
     for (let s = string; s < tuning.length; s++) {
       const fret = pitches[i] - tuning[s];
-      if (fret >= 0 && fret <= FRETS) place(i + 1, s + 1, [...held, { string: s + 1, fret, pitch: pitches[i] }]);
+      if (fret >= 0 && fret <= hand.reach) place(i + 1, s + 1, [...held, { string: s + 1, fret, pitch: pitches[i] }]);
     }
   };
   place(0, 0, []);
@@ -52,21 +67,23 @@ function shapes(pitches, tuning) {
 }
 
 /** As many of the pitches as can be held at once; the lowest note matters most, then the highest. */
-function playable(pitches, tuning) {
-  let left = pitches.filter(p => tuning.some(s => p >= s && p - s <= FRETS));
+function playable(pitches, tuning, hand) {
+  let left = pitches.filter(p => tuning.some(s => p >= s && p - s <= hand.reach));
   while (left.length) {
-    const found = shapes(left, tuning);
+    const found = shapes(left, tuning, hand);
     if (found.length) return found;
     left = left.length > 2 ? left.filter((_, i) => i !== left.length - 2) : left.slice(-1);
   }
   return [];
 }
 
+export const handFor = part => HANDS[part] ?? HANDS.guitar;
+
 /** For each chord, [{string, fret, pitch}], choosing the path with the least hand movement. */
-export function fret(chords, tuning) {
+export function fret(chords, tuning, hand = HANDS.guitar) {
   const steps = [];
   chords.forEach((pitches, at) => {
-    const options = playable(pitches, tuning);
+    const options = playable(pitches, tuning, hand);
     if (!options.length) return;
     const before = steps.at(-1)?.options;
     steps.push({ at, options: options.map(o => {

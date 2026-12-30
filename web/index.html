@@ -61,8 +61,11 @@
         <button id="print" type="button">Print this part</button>
       </div>
       <div id="parts" role="tablist" aria-label="Part to read"></div>
-      <label id="tuning-box">Tuning <select id="tuning"></select></label>
-      <label id="shift-box">Written pitch <select id="shift"></select></label>
+      <div id="reading">
+        <label id="view-box">Show <select id="view"><option value="notes">Notes<option value="tab">Khuur tab</select></label>
+        <label id="tuning-box">Tuning <select id="tuning"></select></label>
+        <label id="shift-box">Written pitch <select id="shift"></select></label>
+      </div>
     </header>
     <p id="notice" role="status"></p>
     <div id="sheet" tabindex="0" aria-label="Written part"><div id="page"><div id="score"></div><div id="now"></div><div id="picked"></div></div></div>

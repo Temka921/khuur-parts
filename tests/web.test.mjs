@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { timeline, slices, writeBars, withTempo, tempo } from '../web/grid.js';
-import { fret, suggestTuning, TUNINGS } from '../web/tab.js';
+import { fret, handFor, suggestTuning, TUNINGS } from '../web/tab.js';
 import { writePart, findKey, noteName } from '../web/tex.js';
 
 const alphaTab = createRequire(import.meta.url)('../web/vendor/alphatab/alphaTab.min.js');
@@ -75,6 +75,35 @@ test('tab sounds the right pitch, one note per string, within reach', () => {
 test('familiar shapes come out the familiar way', () => {
   assert.deepEqual(fret([[52, 47, 40]], E)[0].map(h => `${h.fret}.${h.string}`), ['2.4', '2.5', '0.6']); // E5
   assert.deepEqual(fret([[55, 50, 43]], E)[0].map(h => `${h.fret}.${h.string}`), ['5.4', '5.5', '3.6']); // G5
+});
+
+test('khuur tab follows the marks on the neck', () => {
+  const [high, low] = TUNINGS.khuur[0].strings; // B♭ and F
+  // F G A B♭ C D E F on the low string, then G A B♭ C D E F G A B♭ on the high one, as in the Book of Morin Khuur
+  const scale = [53, 55, 57, 58, 60, 62, 64, 65, 67, 69, 70, 72, 74, 76, 77, 79, 81, 82];
+  const where = fret(scale.map(p => [p]), [high, low], handFor('khuur')).map(h => `${h[0].string === 1 ? 'B♭' : 'F'}${h[0].fret}`);
+  assert.deepEqual(where.filter((_, i) => i !== 3), ['F0', 'F2', 'F4', 'F7', 'F9', 'F11', 'F12', 'B♭9', 'B♭11', 'B♭12', 'B♭14', 'B♭16', 'B♭18', 'B♭19', 'B♭21', 'B♭23', 'B♭24']);
+  assert.ok(['F5', 'B♭0'].includes(where[3])); // the open high string, or the same note on the low one
+});
+
+test('khuur can be read as notes or tab, and both sound the same', () => {
+  const notes = [n(1, 0.3, 0.9, 58), n(2, 0.9, 1.5, 65), n(3, 1.5, 2.1, 67)];
+  const read = more => { const w = writePart({ grid: even(100, 12), parts: { khuur: { notes, ...more } } }, 'khuur', 'x');
+    return [w, alphaTab.importer.ScoreLoader.loadAlphaTex(w.tex).tracks[0].staves[0]]; };
+  const pitches = staff => staff.bars.flatMap(b => b.voices[0].beats).flatMap(b => b.notes).filter(x => !x.isTieDestination).map(x => x.realValue);
+  const [asNotes, staff] = read({}), [tab, two] = read({ view: 'tab', shift: 5 });
+  assert.equal(asNotes.tuning, null);
+  assert.deepEqual(two.tuning, [58, 53]);
+  assert.ok(two.showTablature && !two.showStandardNotation);
+  assert.deepEqual(pitches(two), pitches(staff));
+  assert.equal(tab.missing, 0);
+});
+
+test('khuur tuning goes down with the song', () => {
+  const at = pitches => suggestTuning(pitches.map((p, i) => n(i, i, i + 1, p)), 'khuur');
+  assert.deepEqual(at([53, 58, 65]), [58, 53]);
+  assert.deepEqual(at([51, 58, 63, 75, 80]), [56, 51]); // Wolf Totem's melody: E♭ and A♭
+  assert.deepEqual(at([46, 46, 46, 51, 63, 80]), [56, 51]); // low guitar notes do not drag it down
 });
 
 test('notes below the tuning are counted, not written wrongly', () => {
