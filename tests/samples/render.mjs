@@ -1,4 +1,4 @@
-// Plays the parts in spec.json with recorded instrument samples. A cello stands in for the khuur.
+// Plays the parts in spec.json with recorded instrument samples. A fiddle stands in for the khuur.
 // node render.mjs <folder>: reads <folder>/spec.json, writes <folder>/<part>.f32 (44100 Hz, stereo, 32-bit float)
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
@@ -9,7 +9,7 @@ const folder = process.argv[2], { grid, parts, lead } = JSON.parse(fs.readFileSy
 const samples = new Uint8Array(fs.readFileSync(new URL('sonivox.sf3', import.meta.url)));
 for (const name of Object.keys(parts)) {
   const { tex } = writePart({ grid, parts }, name, name);
-  const score = at.importer.ScoreLoader.loadAlphaTex(tex.replace('instrument 40', 'instrument 42'));
+  const score = at.importer.ScoreLoader.loadAlphaTex(tex.replace('instrument 40', 'instrument 110'));
   const midi = new at.midi.MidiFile();
   new at.midi.MidiFileGenerator(score, new at.Settings(), new at.midi.AlphaSynthMidiFileHandler(midi)).generate();
   const options = Object.assign(new at.synth.AudioExportOptions(), { sampleRate: 44100, masterVolume: 1, metronomeVolume: 0 });

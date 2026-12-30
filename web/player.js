@@ -1,5 +1,5 @@
 // Plays one file that has a channel for each instrument, and gives every instrument its own volume.
-export const CHANNELS = [['khuur', 'Khuur etc.'], ['guitar', 'Guitar'], ['bass', 'Bass'], ['drums', 'Drums'], ['vocals', 'Vocals']];
+export const CHANNELS = [['khuur', 'Khuur'], ['guitar', 'Guitar'], ['bass', 'Bass'], ['drums', 'Drums'], ['vocals', 'Vocals'], ['other', 'Other sounds']];
 const HEADROOM = 0.7; // must match app/separate.py
 
 export class Player {
@@ -8,6 +8,7 @@ export class Player {
     this.audio.preservesPitch = true;
     this.mix = CHANNELS.map(() => ({ level: 1, mute: false, only: false }));
     this.loop = null;
+    this.boost = {}; // dB to raise each instrument, every half second, when it is heard alone
     this.gains = [];
   }
 
@@ -35,10 +36,18 @@ export class Player {
     this.apply(true);
   }
 
+  /** Separating loses more of an instrument the more others play, so alone it would fade in and out. This evens it out. */
+  #lift(name) {
+    const steps = this.boost[name], at = this.time * 2;
+    if (!steps?.length) return 1;
+    const a = steps[Math.min(steps.length - 1, Math.floor(at))], b = steps[Math.min(steps.length - 1, Math.floor(at) + 1)];
+    return 10 ** ((a + (b - a) * (at % 1)) / 20);
+  }
+
   apply(now = false) {
     const solo = this.mix.some(c => c.only);
     this.mix.forEach((c, i) => {
-      const value = c.mute || (solo && !c.only) ? 0 : (c.level ** 2) / HEADROOM;
+      const value = c.mute || (solo && !c.only) ? 0 : (c.level ** 2) / HEADROOM * (solo ? this.#lift(CHANNELS[i][0]) : 1);
       if (!this.gains[i]) return;
       if (now) this.gains[i].gain.value = value;
       else this.gains[i].gain.setTargetAtTime(value, this.context.currentTime, 0.015);
@@ -59,5 +68,6 @@ export class Player {
   /** Called on every frame while playing. */
   tick() {
     if (this.loop && this.time >= this.loop[1]) this.time = this.loop[0];
+    if (this.mix.some(c => c.only)) this.apply();
   }
 }

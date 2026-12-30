@@ -7,6 +7,7 @@ import threading
 import time
 from pathlib import Path
 
+import numpy as np
 import soundfile as sf
 
 from . import fetch, hear, listen, separate
@@ -15,25 +16,50 @@ SONG_ID = re.compile(r"[A-Za-z0-9_-]{11}")
 log = logging.getLogger("khuur-parts")
 
 
-def write_json(path: Path, data) -> None:
-    part = path.with_suffix(".part")
-    part.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    for wait in (.02, .05, .1, .2, .5, 1, None):
+def move(old: Path, new: Path) -> None:
+    for wait in (.02, .05, .1, .2, .5, 1, 2, 4, None):
         try:
-            part.replace(path)
+            old.replace(new)
             return
-        except PermissionError:  # Windows refuses while anything, such as a virus scanner, is reading the old file
+        except PermissionError:  # Windows refuses while anything is reading either file: a player, a virus scanner
             if wait is None:
                 raise
             time.sleep(wait)
+
+
+def write_json(path: Path, data) -> None:
+    part = path.with_suffix(".part")
+    part.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+    move(part, path)
 
 
 def read_json(path: Path):
     return json.loads(path.read_text(encoding="utf-8"))
 
 
-def find_notes(song_dir: Path) -> dict:
-    return hear.answer(listen.find_notes(*sf.read(str(song_dir / "mixer.flac"), dtype="int16", always_2d=True)))
+def find_parts(song_dir: Path, progress=lambda step, done: None) -> dict:
+    """separated.flac becomes mixer.flac, with the khuur sorted from other sounds, and the parts."""
+    samples, rate = sf.read(str(song_dir / "separated.flac"), dtype="int16", always_2d=True)
+    if samples.shape[1] < len(listen.CHANNELS):  # separated by an earlier version, which had no channel for other sounds
+        samples = np.pad(samples, ((0, 0), (0, len(listen.CHANNELS) - samples.shape[1])))
+    seconds = len(samples) / rate
+    expected = {"sounds": 2 * seconds / 2.5 + 1, "notes": 4 * seconds / 1.64 + 1}
+    names = {"sounds": "Telling the instruments apart", "notes": "Finding the notes"}
+    count = dict.fromkeys(expected, 0)
+
+    def tell(model):
+        count[model] += 1
+        if count[model] % 10 == 1:
+            progress(names[model], min(.99, count[model] / expected[model]))
+    parts = hear.answer(listen.find_parts(samples, rate), tell)
+    part = song_dir / "mixer.part.flac"
+    sf.write(str(part), samples, rate, "PCM_16", format="FLAC")
+    move(part, song_dir / "mixer.flac")
+    return parts
+
+
+def notes_version(song_dir: Path) -> int:
+    return read_json(song_dir / "notes.json")["version"]
 
 
 class Library:
@@ -80,6 +106,16 @@ class Library:
             write_json(path, song | {"status": "waiting", "error": "", "done": 0})
         self._queue.put(song_id)
 
+    def update(self, song_id: str) -> None:
+        """Listens again to a song an earlier version separated. Fixes made to its notes are lost."""
+        folder = self.root / song_id
+        if read_json(folder / "song.json")["status"] != "ready" or notes_version(folder) >= 2:
+            return
+        move(folder / "mixer.flac", folder / "separated.flac")
+        (folder / "notes.json").unlink()
+        self._set(song_id, status="waiting", done=0)
+        self._queue.put(song_id)
+
     def _set(self, song_id: str, **changes) -> None:
         with self._lock:
             path = self.root / song_id / "song.json"
@@ -98,7 +134,8 @@ class Library:
         folder = self.root / song_id
         step = "Getting the audio"
         try:
-            if not (folder / "mixer.flac").exists():
+            finished = (folder / "notes.json").exists() and (folder / "mixer.flac").exists()
+            if not finished and not (folder / "separated.flac").exists():
                 if not (folder / "source.wav").exists():
                     self._set(song_id, status="working", step=step, done=0)
                     if read_json(folder / "song.json")["source"] == "youtube":
@@ -111,13 +148,13 @@ class Library:
                 separate.separate(folder, lambda done: self._set(song_id, done=round(done, 3)))
             (folder / "source.wav").unlink(missing_ok=True)
             step = "Finding the notes"
-            if not (folder / "notes.json").exists():
-                self._set(song_id, status="working", step=step, done=0)
-                notes = find_notes(folder)
+            if not finished:
+                notes = find_parts(folder, lambda name, done: self._set(song_id, status="working", step=name, done=round(done, 3)))
                 if not notes["parts"]:
                     raise fetch.FetchError("No notes were found in this recording.")
                 write_json(folder / "notes.json", notes)
-            self._set(song_id, status="ready", step="", done=1, error="")
+            (folder / "separated.flac").unlink(missing_ok=True)
+            self._set(song_id, status="ready", step="", done=1, error="", version=notes_version(folder))
         except fetch.FetchError as error:
             self._set(song_id, status="failed", step=step, error=str(error))
         except Exception as error:

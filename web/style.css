@@ -40,7 +40,7 @@ aside { background: var(--raised); padding: 20px var(--gap); display: flex; flex
 #songs button { width: 100%; display: grid; gap: 4px; text-align: left; white-space: normal; background: none; padding: 9px 8px; overflow-wrap: anywhere; }
 #songs button:hover:not(:disabled), #songs [aria-current=true] { background: var(--control); }
 #songs button:disabled { opacity: 1; }
-#songs button.remove { width: auto; min-height: 32px; padding: 4px 8px; color: var(--soft); font-size: 14px; }
+#songs button.small { width: auto; min-height: 32px; padding: 4px 8px; color: var(--soft); font-size: 14px; }
 a { color: var(--blue); }
 #songs strong { font-weight: 600; }
 #songs small { font-size: 14px; color: var(--soft); }
@@ -91,7 +91,7 @@ output { font-variant-numeric: tabular-nums; }
 #transport input[type=number] { width: 58px; padding: 7px 6px; }
 #speed-now { width: 44px; }
 #loop { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: 8px; }
-#mixer { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+#mixer { display: grid; grid-template-columns: repeat(auto-fit, minmax(112px, 1fr)); gap: 8px; }
 .strip { background: var(--raised); border-radius: 6px; padding: 7px 10px 9px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .strip span { grid-column: 1 / -1; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .strip button { min-height: 30px; padding: 3px 4px; font-size: 14px; }

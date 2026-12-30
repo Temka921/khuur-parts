@@ -27,13 +27,13 @@ class Posteriors:
 
 
 def posteriors(audio: np.ndarray, rate: int):
-    """A generator: yields windows for the note model, is sent its (note, onset) answers, returns Posteriors."""
+    """A generator: yields ("notes", window) for the note model, is sent its answers, returns Posteriors."""
     audio = soxr.resample(audio.astype(np.float32), rate, RATE)
     stride = WINDOW - 2 * EDGE * HOP
     padded = np.concatenate([np.zeros(EDGE * HOP, np.float32), audio, np.zeros(WINDOW, np.float32)])
     times, notes, onsets = [], [], []
     for start in range(0, len(audio), stride):
-        note, onset = yield padded[start:start + WINDOW][None, :, None]
+        note, onset = yield "notes", padded[start:start + WINDOW][None, :, None]
         keep = slice(EDGE, note.shape[1] - EDGE)
         notes.append(note[0, keep])
         onsets.append(onset[0, keep])

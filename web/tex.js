@@ -3,7 +3,7 @@ import { timeline, slices, writeBars, tempo } from './grid.js';
 import { fret, suggestTuning } from './tab.js';
 
 export const PARTS = {
-  khuur: { label: 'Khuur', clef: 'treble', hint: 'Loud guitars can hide the khuur, and those bars are left empty. Check the Guitar part there.' },
+  khuur: { label: 'Khuur', clef: 'treble', hint: 'Bars are left empty where no khuur could be heard clearly.' },
   guitar: { label: 'Guitar', tab: true },
   bass: { label: 'Bass', tab: true },
   vocals: { label: 'Vocals' },

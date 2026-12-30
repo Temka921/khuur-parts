@@ -14,7 +14,7 @@ from .listen import CHANNELS, HEADROOM
 
 # The model does not know the khuur. It puts most of a bowed string into "piano" and the rest into "other"
 # (measured with tests/measure.py), so the khuur channel is both together.
-_STEMS = (("other", "piano"), ("guitar",), ("bass",), ("drums",), ("vocals",))
+_STEMS = (("other", "piano"), ("guitar",), ("bass",), ("drums",), ("vocals",), ())  # "other" is filled by listen.py
 RATE = 44100
 
 
@@ -26,7 +26,7 @@ def separate(song_dir: Path, progress: Callable[[float], None] = lambda done: No
     fade = _make_transition_window(WINDOW)
     stride = WINDOW - WINDOW // 4
 
-    part = song_dir / "mixer.part.flac"
+    part = song_dir / "separated.part.flac"
     with sf.SoundFile(str(song_dir / "source.wav")) as src, \
             sf.SoundFile(str(part), "w", RATE, len(CHANNELS), "PCM_16", format="FLAC") as out:
         total = src.frames
@@ -46,4 +46,4 @@ def separate(song_dir: Path, progress: Callable[[float], None] = lambda done: No
             held = np.concatenate([held[stride:], np.zeros((stride, len(CHANNELS)), np.float32)])
             weight = np.concatenate([weight[stride:], np.zeros((stride, 1), np.float32)])
             progress(min(1.0, (start + stride) / total))
-    part.replace(song_dir / "mixer.flac")
+    part.replace(song_dir / "separated.flac")

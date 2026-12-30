@@ -60,8 +60,20 @@ function drawSongs() {
       refresh();
     };
     item.append(button);
+    if (s.status === 'ready' && (s.version ?? 1) < 2) {
+      const update = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: 'Update: sort khuur from other sounds' });
+      update.onclick = async () => {
+        if (!confirm(`Listen to "${s.title}" again? It takes a few minutes and replaces its notes, with any fixes you made.`)) return;
+        await backend.update(s.id);
+        if (s.id !== song?.id) return refresh();
+        unsaved = false;
+        location.hash = '';
+        location.reload();
+      };
+      item.append(update);
+    }
     if (backend.remove && !button.disabled) {
-      const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'remove', textContent: 'Remove' });
+      const remove = Object.assign(document.createElement('button'), { type: 'button', className: 'small', textContent: 'Remove' });
       remove.setAttribute('aria-label', 'Remove ' + s.title);
       remove.onclick = async () => {
         if (!confirm(`Remove "${s.title}" and your fixes to it from this device?`)) return;
@@ -110,6 +122,8 @@ async function open(id) {
   history_changed();
   location.hash = id;
   player.load(await backend.audio(id));
+  player.boost = data.boost ?? {};
+  $('mixer').lastElementChild.hidden = data.version < 2; // earlier versions did not tell other sounds from the khuur
   $('empty').hidden = true;
   $('practice').hidden = false;
   $('title').textContent = song.title;

@@ -12,7 +12,7 @@ from urllib.parse import urlsplit
 from flask import Flask, abort, jsonify, request, send_from_directory
 
 from . import fetch
-from .listen import PARTS
+from .listen import CHANNELS, PARTS
 from .pipeline import Library, write_json
 
 HOME = Path(__file__).parent.parent
@@ -31,7 +31,9 @@ def check_notes(data) -> bool:
         grid, parts, length = data["grid"], data["parts"], data["duration"]
         beats = grid["beats"]
         return (
-            data["version"] == 1 and _number(length, 0, 3600)
+            data["version"] in (1, 2) and _number(length, 0, 3600)
+            and set(data.get("boost", {})) <= set(CHANNELS)
+            and all(len(b) <= 10000 and all(_number(v, 0, 24) for v in b) for b in data.get("boost", {}).values())
             and 2 <= len(beats) <= 20000 and all(_number(b, -10, 3700) for b in beats)
             and all(a < b for a, b in zip(beats, beats[1:]))
             and grid["per_bar"] in range(2, 13) and grid["first"] in range(len(beats)) and grid["split"] in (3, 4)
@@ -99,6 +101,12 @@ def create_app(songs: Path) -> Flask:
     def retry(song_id):
         folder(song_id)
         library.retry(song_id)
+        return "", 204
+
+    @app.post("/api/songs/<song_id>/update")
+    def update(song_id):
+        folder(song_id)
+        library.update(song_id)
         return "", 204
 
     @app.get("/api/songs/<song_id>/notes")

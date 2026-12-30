@@ -16,6 +16,7 @@ export const addFile = file => {
   return call('', { method: 'POST', body });
 };
 export const retry = id => call(`/${id}/retry`, { method: 'POST' });
+export const update = id => call(`/${id}/update`, { method: 'POST' });
 export const notes = id => call(`/${id}/notes`);
 export const saveNotes = (id, data) => call(`/${id}/notes`, json('PUT', data));
 export const audio = async id => `/api/songs/${id}/audio`;

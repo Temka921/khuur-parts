@@ -12,7 +12,7 @@ from pathlib import Path
 import numpy as np
 import soundfile as sf
 
-from app import pipeline, separate
+from app import listen, pipeline, separate
 from tests import make_song as song
 
 PARTS = {"khuur": song.KHUUR, "guitar": song.GUITAR, "bass": song.BASS, "drums": song.DRUMS}
@@ -20,7 +20,7 @@ LOUDNESS = {"khuur": .06, "guitar": .07, "bass": .07, "drums": .05}
 
 
 def report(title, folder, names=tuple(PARTS)):
-    found = pipeline.find_notes(folder)
+    found = pipeline.find_parts(folder)
     print(title)
     for name in names:
         part = PARTS[name]
@@ -43,8 +43,8 @@ with tempfile.TemporaryDirectory() as folder:
     tracks = {name: t * LOUDNESS[name] / np.sqrt((t ** 2).mean()) for name, t in tracks.items()}
 
     silent = np.zeros(len(tracks["bass"]))
-    alone = [tracks[c].mean(axis=1) if c in tracks else silent for c in separate.CHANNELS]
-    sf.write(str(folder / "mixer.flac"), np.stack(alone, 1) * separate.HEADROOM, song.RATE)
+    alone = [tracks[c].mean(axis=1) if c in tracks else silent for c in listen.CHANNELS]
+    sf.write(str(folder / "separated.flac"), np.stack(alone, 1) * listen.HEADROOM, song.RATE)
     report("Each instrument recorded alone:", folder)
 
     for title, names in (("Without guitar", ["khuur", "bass", "drums"]), ("Full band", list(PARTS))):

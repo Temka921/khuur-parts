@@ -1,4 +1,5 @@
 import io
+import itertools
 import json
 import threading
 import time
@@ -7,7 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from app import fetch, listen, pipeline, separate, server
+from app import fetch, listen, pipeline, separate, server, sounds
 from tests import make_song as song
 
 ID = "jM8dCGIm6yc"
@@ -24,7 +25,19 @@ def fake_separate(folder, progress=lambda p: None):
     progress(.5)
     tracks = song.render()
     silent = np.zeros_like(tracks["bass"])
-    sf.write(str(folder / "mixer.flac"), np.stack([tracks.get(c, silent) for c in separate.CHANNELS], 1) * .7, 44100)
+    sf.write(str(folder / "separated.flac"), np.stack([tracks.get(c, silent) for c in listen.CHANNELS], 1) * .7, 44100)
+
+
+@pytest.fixture(autouse=True)
+def ears(monkeypatch):
+    """Stands in for the model that names sounds. It is asked about the khuur channel, then about the guitar channel."""
+    verdicts = itertools.cycle([1.0, 0.0])
+
+    def bowed(audio, rate):
+        times = np.arange(0, len(audio) / rate + .5, .5)
+        return times, np.full(len(times), next(verdicts))
+        yield
+    monkeypatch.setattr(sounds, "bowed", bowed)
 
 
 @pytest.fixture
@@ -61,7 +74,7 @@ def test_link_to_notes(tmp_path, fakes):
     assert client.put(f"/api/songs/{ID}/notes", json=notes, headers=HERE).status_code == 204
     assert client.get(f"/api/songs/{ID}/notes").json["parts"]["khuur"]["notes"][0]["pitch"] == 70
     for ruin in ({}, [], notes | {"parts": {"x": {}}}, notes | {"grid": notes["grid"] | {"beats": [2, 1]}},
-                 notes | {"grid": notes["grid"] | {"split": 7}}):
+                 notes | {"grid": notes["grid"] | {"split": 7}}, notes | {"boost": {"khuur": [99]}}):
         assert client.put(f"/api/songs/{ID}/notes", json=ruin, headers=HERE).status_code == 400
     assert client.get(f"/api/songs/{ID}/notes").json == notes
 
@@ -102,6 +115,27 @@ def test_reopening_continues_from_the_last_finished_step(tmp_path, monkeypatch):
     assert wait(server.create_app(tmp_path).test_client(), "ready")["title"] == "Half done"
 
 
+def test_a_song_from_an_earlier_version_can_be_updated(tmp_path, monkeypatch):
+    monkeypatch.setattr(separate, "separate", lambda *a: pytest.fail("separated again"))
+    folder = tmp_path / ID
+    folder.mkdir()
+    fake_separate(folder)
+    old, rate = sf.read(str(folder / "separated.flac"))
+    sf.write(str(folder / "mixer.flac"), old[:, :5], rate)  # it had no channel for other sounds
+    (folder / "separated.flac").unlink()
+    (folder / "notes.json").write_text(json.dumps({"version": 1}))
+    (folder / "song.json").write_text(json.dumps({"id": ID, "title": "Old", "source": "youtube", "added": 1,
+                                                  "status": "ready", "step": "", "done": 1, "error": ""}))
+    client = server.create_app(tmp_path).test_client()
+    assert client.post(f"/api/songs/{ID}/update", headers=HERE).status_code == 204
+    assert wait(client, "ready")["version"] == 2
+    assert sf.info(str(folder / "mixer.flac")).channels == 6
+    assert "khuur" in client.get(f"/api/songs/{ID}/notes").json["parts"]
+    before = (folder / "notes.json").read_bytes()
+    client.post(f"/api/songs/{ID}/update", headers=HERE)  # nothing left to update, so fixes are safe
+    assert (folder / "notes.json").read_bytes() == before
+
+
 def test_failure_names_the_step_and_retry_works(tmp_path, fakes, monkeypatch):
     def broken(*_):
         raise fetch.FetchError("This video is private.")
@@ -117,7 +151,7 @@ def test_failure_names_the_step_and_retry_works(tmp_path, fakes, monkeypatch):
 
 def test_recording_without_music(tmp_path, fakes, monkeypatch):
     monkeypatch.setattr(separate, "separate", lambda folder, progress: sf.write(
-        str(folder / "mixer.flac"), np.zeros((44100 * 3, len(separate.CHANNELS))), 44100))
+        str(folder / "separated.flac"), np.zeros((44100 * 3, len(listen.CHANNELS))), 44100))
     client = server.create_app(tmp_path).test_client()
     client.post("/api/songs", json={"link": LINK}, headers=HERE)
     assert "No notes" in wait(client, "failed")["error"]

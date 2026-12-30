@@ -65,27 +65,25 @@ export async function retry(id) {
   queue = queue.then(() => work(song));
 }
 
+/** Runs the worker on a decoded song, or on one an earlier version already separated. */
+const run = (song, message, give) => new Promise((done, failed) => {
+  const worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
+  const end = (settle, value) => { worker.terminate(); settle(value); };
+  worker.onmessage = ({ data }) => data.result ? end(done, data.result)
+    : data.error ? end(failed, new Error(data.error)) : Object.assign(song, data);
+  worker.onerror = event => end(failed, new Error(event.message || 'The page could not start its work. Check the internet connection.'));
+  worker.postMessage(message, give);
+});
+
 async function work(song) {
   let awake;
   try {
     Object.assign(song, { status: 'working', step: 'Opening the file' });
     awake = await navigator.wakeLock?.request('screen').catch(() => null); // a sleeping device would stop the work
     navigator.storage?.persist?.();
-    const sound = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await song.file.arrayBuffer())
-      .catch(() => { throw new Error('There is no audio in this file that the browser can read.'); });
-    if (sound.duration > LONGEST) throw new Error('This is longer than 15 minutes. Pick a single song.');
-    if (sound.duration < 1) throw new Error('This recording is too short.');
-    const left = sound.getChannelData(0).slice(), right = sound.getChannelData(Math.min(1, sound.numberOfChannels - 1)).slice();
-    const { notes, audio } = await new Promise((done, failed) => {
-      const worker = new Worker(new URL('worker.js', import.meta.url), { type: 'module' });
-      const end = (settle, value) => { worker.terminate(); settle(value); };
-      worker.onmessage = ({ data }) => data.result ? end(done, data.result)
-        : data.error ? end(failed, new Error(data.error)) : Object.assign(song, data);
-      worker.onerror = event => end(failed, new Error(event.message || 'The page could not start its work. Check the internet connection.'));
-      worker.postMessage({ left, right }, [left.buffer, right.buffer]);
-    });
-    const { file, ...kept } = song;
-    Object.assign(kept, { status: 'ready', step: '', done: 1 });
+    const { notes, audio } = song.separated ? await run(song, { separated: song.separated }, []) : await decode(song);
+    const { file, separated, ...kept } = song;
+    Object.assign(kept, { status: 'ready', step: '', done: 1, version: notes.version });
     await change(['songs', 'notes', 'audio'], store => {
       store('songs').put(kept, song.id);
       store('notes').put(notes, song.id);
@@ -97,6 +95,24 @@ async function work(song) {
   } finally {
     awake?.release();
   }
+}
+
+async function decode(song) {
+  const sound = await new OfflineAudioContext(2, 1, RATE).decodeAudioData(await song.file.arrayBuffer())
+    .catch(() => { throw new Error('There is no audio in this file that the browser can read.'); });
+  if (sound.duration > LONGEST) throw new Error('This is longer than 15 minutes. Pick a single song.');
+  if (sound.duration < 1) throw new Error('This recording is too short.');
+  const left = sound.getChannelData(0).slice(), right = sound.getChannelData(Math.min(1, sound.numberOfChannels - 1)).slice();
+  return run(song, { left, right }, [left.buffer, right.buffer]);
+}
+
+/** Listens again to a song an earlier version separated. */
+export async function update(id) {
+  const kept = await read('songs', 'get', id);
+  if (!kept || kept.version >= 2 || working.has(id)) return;
+  const song = { ...kept, status: 'waiting', step: '', done: 0, error: '', separated: await (await read('audio', 'get', id)).arrayBuffer() };
+  working.set(id, song);
+  queue = queue.then(() => work(song));
 }
 
 export const notes = id => read('notes', 'get', id);
